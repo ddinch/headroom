@@ -44,7 +44,10 @@ struct RaisedTile: ViewModifier {
         let highLegibility = reduceTransparency || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         content
             .background {
-                if highLegibility {
+                // NT1: native sections sit straight on the glass, as the system extras' do.
+                if surface == .glass && t.nativeChrome {
+                    EmptyView()
+                } else if highLegibility {
                     highLegibilityTile(shape: shape, dark: dark)
                 } else {
                     switch (surface, dark) {

@@ -70,6 +70,8 @@ struct PopoverView: View {
     /// belonged to a word the user already knows, tying the title with the 18pt numerals; the
     /// figures lead now. The cap-centre maths below reads this font, so it follows.
     static let titleFont = NSFont.systemFont(ofSize: 17, weight: .semibold)
+    /// NT1: a menu header's title, the system extras' 13pt bold.
+    static let nativeTitleFont = NSFont.systemFont(ofSize: 13, weight: .bold)
     static let statusFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
 
     var body: some View {
@@ -192,6 +194,8 @@ struct PopoverView: View {
                 }
             )
             let fragments = PopoverCardFragment.fragments(slots: columnSlots, plan: columnPlan)
+            // NT1: every section after the first in its column draws a separator above it.
+            let columnLeaders = Set(Dictionary(grouping: fragments, by: \.column).compactMap { $0.value.first?.id })
             // CA-MB3: read once per pass; every card asks it which row feeds a pill.
             let menuBarSourceKeys = MenuBarPillSource.sourceKeys(
                 meters: store.menuBarMeters,
@@ -270,6 +274,12 @@ struct PopoverView: View {
                                         // CA-F1 (MOT-10): the reveal's Reduce Motion form, so the
                                         // card fades in under Reduce Motion instead of cutting.
                                         .transition(.settingsReveal(reduceMotion: reduceMotion))
+                                }
+                            }
+                            .overlay(alignment: .top) {
+                                if tuning.values.nativeChrome, !columnLeaders.contains(fragment.id) {
+                                    NativeMenuSeparator()
+                                        .offset(y: -(tuning.values.cardGap + NativeMenuSeparator.thickness) / 2)
                                 }
                             }
                             .layoutValue(key: PopoverColumn.self, value: fragment.column)
@@ -618,6 +628,47 @@ struct PopoverView: View {
     /// `PopoverHeaderStatusText`). The gear's visible glyph stays small but its hit area is
     /// padded out to the 40×40 floor.
     private func header(now: Date) -> some View {
+        Group {
+            if tuning.values.nativeChrome {
+                nativeHeaderRow(now: now)
+            } else {
+                headerRow(now: now)
+            }
+        }
+        // R2M12: the elapsed wait is read in seconds, and the popover's own `TimelineView`
+        // only ticks per minute. This runs *only* while a handoff clock is on screen and is
+        // cancelled the moment it isn't — a clock bound to real work, not a decorative loop.
+        .task(id: headerWaitingAccount?.key) {
+            guard pinnedDate == nil, headerWaitingAccount != nil else { return }
+            while !Task.isCancelled {
+                waitingClockNow = .now
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    /// NT1: the system extras' header, a 13pt bold title with the one status slot trailing and
+    /// a separator under it. The gear goes: Settings is a menu row in the footer, as it is in
+    /// Wi-Fi's and Battery's, and keeps ⌘, there.
+    private func nativeHeaderRow(now: Date) -> some View {
+        let statusBaselineOffset = Self.inkCenterAboveBaseline(Self.nativeTitleFont)
+            - Self.inkCenterAboveBaseline(Self.statusFont)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Usage")
+                .font(Font(Self.nativeTitleFont))
+                .anchorPreference(key: PopoverHeaderTitleAnchorKey.self, value: .bounds) { $0 }
+            Spacer(minLength: 8)
+            headerStatusSlot(now: now, baselineOffset: statusBaselineOffset)
+        }
+        // The row is a menu header's height, so the title doesn't crowd the shell's top edge.
+        .frame(minHeight: NativeMenuMetrics.headerHeight)
+        .overlay(alignment: .bottom) {
+            NativeMenuSeparator()
+                .offset(y: (tuning.values.headerGap + NativeMenuSeparator.thickness) / 2)
+        }
+    }
+
+    private func headerRow(now: Date) -> some View {
         let statusBaselineOffset = Self.baselineOffsetMatchingTitle(for: Self.statusFont)
         let gearBaselineOffset = Self.inkCenterAboveBaseline(Self.titleFont)
         // All three elements align on one *cap-centre* axis (measured against real
@@ -661,16 +712,6 @@ struct PopoverView: View {
             .accessibilityLabel("Settings")
             .alignmentGuide(.firstTextBaseline) { d in
                 d[VerticalAlignment.center] + gearBaselineOffset
-            }
-        }
-        // R2M12: the elapsed wait is read in seconds, and the popover's own `TimelineView`
-        // only ticks per minute. This runs *only* while a handoff clock is on screen and is
-        // cancelled the moment it isn't — a clock bound to real work, not a decorative loop.
-        .task(id: headerWaitingAccount?.key) {
-            guard pinnedDate == nil, headerWaitingAccount != nil else { return }
-            while !Task.isCancelled {
-                waitingClockNow = .now
-                try? await Task.sleep(for: .seconds(1))
             }
         }
     }
@@ -840,9 +881,44 @@ struct PopoverView: View {
         return store.appDisplaySnapshot(for: .codex).codexConnectionAction
     }
 
+    @ViewBuilder
     private func footer(now: Date) -> some View {
         let freshness = PopoverHeaderStatusResolver.freshness(statusInput(now: now))
-        return RefreshFooter(store: store, freshness: freshness)
+        if tuning.values.nativeChrome {
+            nativeFooter(freshness: freshness)
+        } else {
+            RefreshFooter(store: store, freshness: freshness)
+        }
+    }
+
+    /// NT1: the footer as menu rows, the way the system extras end: Refresh with its freshness
+    /// stamp, Settings…, a separator, Quit. Each row's hover plate runs 5pt in from the shell
+    /// edge while its text stays on the content margin.
+    private func nativeFooter(freshness: PopoverHeaderStatus) -> some View {
+        let outset = tuning.values.shellMargin - NativeMenuMetrics.plateInset
+        return VStack(spacing: 0) {
+            RefreshFooter(store: store, freshness: freshness, native: true, textInset: outset)
+            Button(action: openSettingsDismissingPopover) {
+                NativeMenuRowLabel(title: "Settings…", shortcut: "⌘,")
+            }
+            .buttonStyle(NativeMenuRowButtonStyle(textInset: outset))
+            .keyboardShortcut(",", modifiers: .command)
+            NativeMenuSeparator()
+                .padding(.horizontal, outset)
+                .padding(.vertical, NativeMenuMetrics.separatorPadding)
+            Button { NSApplication.shared.terminate(nil) } label: {
+                NativeMenuRowLabel(title: "Quit Headroom", shortcut: "⌘Q")
+            }
+            .buttonStyle(NativeMenuRowButtonStyle(textInset: outset))
+            .keyboardShortcut("q", modifiers: .command)
+        }
+        .padding(.horizontal, -outset)
+        // The last row's plate sits as close to the shell's foot as it does to its sides.
+        .padding(.bottom, NativeMenuMetrics.plateInset - tuning.values.shellMargin)
+        .overlay(alignment: .top) {
+            NativeMenuSeparator()
+                .offset(y: -(tuning.values.cardGap + NativeMenuSeparator.thickness) / 2)
+        }
     }
 }
 
@@ -851,6 +927,10 @@ struct PopoverView: View {
 private struct RefreshFooter: View {
     let store: UsageStore
     let freshness: PopoverHeaderStatus
+    /// NT1: draw Refresh as the footer's first menu row instead of the bordered pair.
+    var native: Bool = false
+    /// NT1: the menu row's text inset inside its hover plate.
+    var textInset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.loadingDate) private var pinnedDate
 
@@ -894,6 +974,9 @@ private struct RefreshFooter: View {
             let recipe = makeRecipe(date)
             let receipt = RefreshReceiptPresentation.line(run: run, isResting: recipe.phase == .rest, now: date,
                                                           title: { store.refreshReceiptTitle(for: $0) })
+            if native {
+                nativeRow(recipe: recipe, receipt: receipt, sourceIdentity: sourceIdentity)
+            } else {
             HStack(spacing: 10) {
                 // PA11b: native bezel owns its appearance-safe chrome and cached label.
                 // CA-P6 (option A, revisits PA11b's footer size): Refresh and Quit stay a native
@@ -960,7 +1043,69 @@ private struct RefreshFooter: View {
             .controlSize(.regular)
             .buttonBorderShape(.roundedRectangle(radius: 6))
             .font(.system(size: 12, weight: .medium))
+            }
         }
+    }
+
+    /// NT1: Refresh as a menu row. The label is the row's title; while work runs it gives its
+    /// place to the halftone pills (the loading language is unchanged), and the trailing slot
+    /// carries the freshness stamp or the per-account receipt where a menu prints a shortcut.
+    private func nativeRow(recipe: ReprintRecipe, receipt: RefreshReceiptPresentation.Line?,
+                           sourceIdentity: ReprintSourceIdentity) -> some View {
+        Button { store.refreshNow() } label: {
+            HStack(spacing: 8) {
+                Text("Refresh")
+                    .opacity(recipe.isEnabled ? 1 : 0)
+                    .overlay(alignment: .leading) {
+                        if !recipe.isEnabled {
+                            ZStack {
+                                HalftonePillRow(pills: recipe.pills)
+                                    .id(sourceIdentity)
+                                    .transition(.opacity)
+                            }
+                            .animation(HeadroomMotion.resolved(HeadroomMotion.settle, .crossfade,
+                                        reduceMotion: reduceMotion), value: sourceIdentity)
+                            .fixedSize()
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(HeadroomMotion.resolved(HeadroomMotion.settle, .crossfade,
+                                reduceMotion: reduceMotion), value: recipe.isEnabled)
+                Spacer(minLength: 8)
+                stampSlot(receipt: receipt)
+            }
+        }
+        .buttonStyle(NativeMenuRowButtonStyle(textInset: textInset))
+        .disabled(!recipe.isEnabled)
+        .keyboardShortcut("r", modifiers: .command)
+        .help(PopoverShortcutHelp.refresh)
+        .accessibilityLabel(recipe.isEnabled ? "Refresh" : "Refreshing usage")
+    }
+
+    /// The freshness stamp, or the receipt rolling through a user refresh (CA-M1).
+    private func stampSlot(receipt: RefreshReceiptPresentation.Line?) -> some View {
+        ZStack(alignment: .trailing) {
+            if let receipt {
+                receiptLine(receipt)
+                    .transition(ReceiptRoll.transition(reduceMotion: reduceMotion))
+            } else {
+                Text(freshness.text)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(ProviderStyle.shellStatusInk(scheme: scheme))
+                    .lineLimit(1)
+                    .contentTransition(freshness.rollValue.map {
+                        HeadroomMotion.numericText(value: $0, reduceMotion: reduceMotion)
+                    } ?? .identity)
+                    .id(freshness.kind)
+                    .transition(ReceiptRoll.transition(reduceMotion: reduceMotion))
+            }
+        }
+        .clipped()
+        .animation(HeadroomMotion.resolved(HeadroomMotion.settle, .crossfade,
+                    reduceMotion: reduceMotion), value: freshness.kind)
+        .animation(HeadroomMotion.resolved(HeadroomMotion.settle, .crossfade,
+                    reduceMotion: reduceMotion), value: receipt == nil)
     }
 
     /// CA-M1 (MOT-01, the approved W4 roll): the receipt is two slots, name and count, each
@@ -1051,6 +1196,92 @@ private struct ReceiptRollModifier: ViewModifier {
             .offset(y: offset)
             .blur(radius: blur)
             .opacity(opacity)
+    }
+}
+
+/// NT1: the native popover's menu geometry, read off the system extras on macOS 26/27.
+enum NativeMenuMetrics {
+    /// A menu row's height.
+    static let rowHeight: CGFloat = 24
+    /// The header row's height: a menu header's, a little more than one 13pt line.
+    static let headerHeight: CGFloat = 18
+    /// How far a row's hover plate sits in from the shell edge.
+    static let plateInset: CGFloat = 5
+    /// The plate's corner: concentric-looking inside the shell without turning into a pill.
+    static let plateCornerRadius: CGFloat = 8
+    /// Air above and below a separator between menu rows.
+    static let separatorPadding: CGFloat = 5
+}
+
+/// NT1: the system separator, a hairline in `separatorColor`.
+struct NativeMenuSeparator: View {
+    static let thickness: CGFloat = 1
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(height: Self.thickness)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+    }
+}
+
+/// NT1: a menu row's title with its shortcut trailing, as a menu prints one.
+struct NativeMenuRowLabel: View {
+    let title: String
+    var shortcut: String?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer(minLength: 8)
+            if let shortcut {
+                Text(shortcut)
+                    .font(.system(size: 12))
+                    .foregroundStyle(ProviderStyle.shellStatusInk(scheme: scheme))
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// NT1: a full-width menu row. 13pt label ink, a neutral hover plate the way the system
+/// extras' rows highlight (rule 4 keeps colour for usage, so never the accent), and a deeper
+/// plate while pressed. Highlight is instant, as a menu's is: no motion to declare.
+struct NativeMenuRowButtonStyle: ButtonStyle {
+    var textInset: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration, textInset: textInset)
+    }
+
+    private struct Row: View {
+        let configuration: Configuration
+        let textInset: CGFloat
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var isHovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 13))
+                .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .lineLimit(1)
+                .padding(.horizontal, textInset)
+                .frame(maxWidth: .infinity, minHeight: NativeMenuMetrics.rowHeight, alignment: .leading)
+                .contentShape(Rectangle())
+                .background {
+                    RoundedRectangle(cornerRadius: NativeMenuMetrics.plateCornerRadius, style: .continuous)
+                        .fill(Color.primary.opacity(plateOpacity))
+                }
+                .onHover { isHovering = $0 }
+        }
+
+        private var plateOpacity: Double {
+            guard isEnabled else { return 0 }
+            if configuration.isPressed { return 0.16 }
+            return isHovering ? 0.09 : 0
+        }
     }
 }
 
@@ -1198,17 +1429,20 @@ enum PopoverHeaderStatusResolver {
     }
 }
 
-/// The popover shell: 19pt inset / 384pt overall, tuned in the onboarding HTML mockup
-/// (Jul 2026). R2C20: the Appearance specimen derives its card width from these so a
-/// preview can never draw a card the popover doesn't.
+/// The popover shell. NT1 (Dec 2026): read from the native preset, 14pt inset / 340pt
+/// overall, replacing the onboarding mockup's 19 / 384 (Jul 2026). R2C20: the Appearance
+/// specimen derives its card width from these so a preview can never draw a card the popover
+/// doesn't.
 enum PopoverCardMetrics {
-    static let shellWidth: CGFloat = 384
-    static let shellMargin: CGFloat = 19
-    /// One source with the column planner, so the cards it measures and the widths it plans
-    /// can't drift apart.
-    static let cardWidth = CGFloat(AccountColumnsMetrics.popover.columnWidth)
-    static let cardPadding = CGFloat(AccountColumnsMetrics.popover.cardPadding)
-    static let accountGap = CGFloat(AccountColumnsMetrics.popover.accountGap)
+    private static let native = HeadroomTuning.native
+    static let shellWidth = CGFloat(native.shellWidth)
+    static let shellMargin = CGFloat(native.shellMargin)
+    /// One source with the column planner (`PopoverPlanModel.metrics`), so the cards it
+    /// measures and the widths it plans can't drift apart.
+    static let cardWidth = shellWidth - 2 * shellMargin
+    static let cardPadding = CGFloat(native.cardPadding)
+    static let cardGap = CGFloat(native.cardGap)
+    static let accountGap = CGFloat(native.accountGap)
     /// The card stack scrolls past this height; with two columns it caps the taller one (R8).
     static let cardsHeightCap: CGFloat = 640
     static let verticalCardsHeightMax: CGFloat = 900
@@ -1228,9 +1462,10 @@ enum PopoverCardMetrics {
         return max(verticalCardsHeightMin, min(verticalCardsHeightMax, visibleScreenHeight - popoverChromeHeight))
     }
 
-    /// KTD4 / R7: one card width (384 overall) or exactly two plus the 20pt gap (750).
+    /// KTD4 / R7: one card width (340 overall) or exactly two plus the 17pt gap (669).
     static func shellWidth(columns: Int) -> CGFloat {
-        CGFloat(AccountColumnsMetrics.popover.gridWidth(columns: columns)) + 2 * shellMargin
+        let count = CGFloat(max(columns, 1))
+        return count * cardWidth + (count - 1) * cardGap + 2 * shellMargin
     }
 }
 
@@ -1241,8 +1476,9 @@ private enum PopoverScrollIndicatorMetrics {
     static let width: CGFloat = 3
     static let minimumLength: CGFloat = 24
     static let endInset: CGFloat = 6
+    /// NT1: the native shell's 14pt gutter, with the capsule's centre 6pt in from its edge.
     static let shellMargin: CGFloat = PopoverCardMetrics.shellMargin
-    static let centreFromShellEdge: CGFloat = 8
+    static let centreFromShellEdge: CGFloat = 6
     static let gutterOffset: CGFloat = shellMargin - centreFromShellEdge + width / 2
 }
 

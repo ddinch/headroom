@@ -116,6 +116,12 @@ struct AppearanceSpecimen: View {
     /// previewed airy here and tight there and `ViewThatFits` could pick a branch the popover
     /// never draws. R6/KD4 says a meter style can never preview as something the popover
     /// doesn't draw, and width is part of what it draws.
+    /// NT1: the native popover's content width (its shell less both margins).
+    private static var cardWidth: CGFloat {
+        let native = HeadroomTuning.native
+        return CGFloat(native.shellWidth - 2 * native.shellMargin)
+    }
+
     private var specimen: some View {
         VStack(alignment: .leading, spacing: 9) {
             ProviderCardView(
@@ -136,8 +142,11 @@ struct AppearanceSpecimen: View {
             // G1A: the specimen is the popover's card, so it reads the ink from the
             // environment the same way — set here because Settings is not the popover.
             .environment(\.accountTitleInk, accountTitleInk)
+            // NT1: and the popover's type and chrome, so a style never previews in a look
+            // the popover no longer draws.
+            .environment(\.headroomTuning, PopoverTuningModel.shared.values)
             // CMM14: the menu-bar pill and its caption left this well — see `body`.
         }
-        .frame(width: PopoverCardMetrics.cardWidth, alignment: .leading)
+        .frame(width: Self.cardWidth, alignment: .leading)
     }
 }

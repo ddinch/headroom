@@ -27,7 +27,8 @@ struct PopoverLiveState: Codable, Equatable {
 final class PopoverTuningModel: ObservableObject {
     static let shared = PopoverTuningModel()
 
-    @Published private(set) var values = HeadroomTuning()
+    /// NT1: the popover ships the native preset.
+    @Published private(set) var values = HeadroomTuning.native
     /// PC2: which surface the popover draws, and its glass tint. Always `.shipping` without DialKit.
     @Published private(set) var surface = PopoverSurfaceSettings.shipping
 
@@ -37,7 +38,7 @@ final class PopoverTuningModel: ObservableObject {
     private let panel = DialPanelState(
         id: UUID(uuidString: "6E0C2A51-6E1B-4C0B-9E4B-5A1D3C7F2B10")!,
         name: "Popover",
-        initial: HeadroomTuning(),
+        initial: HeadroomTuning.native,
         controls: PopoverTuningModel.controls
     )
 

@@ -182,7 +182,7 @@ public struct IdentityRow<Mark: View, Accessory: View>: View {
             }
         }
         // L4B: trailing controls stop level with the meter rows below them.
-        .padding(.trailing, IdentityRowMetrics.contentTrailingInset * scale)
+        .padding(.trailing, tuning.meterTrailingInset * scale)
         .modifier(IdentityRowAccessibility(
             containsControls: containsControls,
             label: accessibilityIdentity(email: email),

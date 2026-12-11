@@ -277,7 +277,7 @@ struct PopoverWindowHeightFitTests {
 
         let bounds = hosting.bounds
         #expect(bounds.height > 100)
-        let radius = HeadroomTuning().shellCornerRadius
+        let radius = HeadroomTuning.native.shellCornerRadius
         for leaf in hosting.subviews where leaf.subviews.isEmpty {
             guard !PopoverHostBackdrop.spansContent(leaf.frame, bounds: bounds, cornerRadius: radius),
                   let layer = leaf.layer else { continue }

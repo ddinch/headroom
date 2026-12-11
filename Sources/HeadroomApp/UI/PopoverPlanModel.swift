@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import HeadroomCore
+#if SWIFT_PACKAGE
+import HeadroomSharedUI
+#endif
 
 /// One entry in the popover's column flow (KTD1): an account section of a multi-account card,
 /// a whole single-account card, or the API spend card. `headerID` names the capability-recovery
@@ -187,6 +190,13 @@ final class PopoverPlanModel {
     /// Compact rows sit 4pt apart in a card; Standard sections 26pt.
     static func metrics(for layout: AccountLayout) -> AccountColumnsMetrics {
         var metrics = AccountColumnsMetrics.popover
+        // NT1: the native sections carry no tile padding and sit closer together, so the plan
+        // measures against the popover it draws and keeps one column for longer.
+        let native = HeadroomTuning.native
+        metrics.cardPadding = native.cardPadding
+        metrics.cardGap = native.cardGap
+        metrics.accountGap = native.accountGap
+        metrics.columnWidth = native.shellWidth - 2 * native.shellMargin
         if layout == .compact { metrics.accountGap = Double(CompactAccountRow.rowGap) }
         return metrics
     }

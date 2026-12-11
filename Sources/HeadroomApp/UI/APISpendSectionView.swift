@@ -33,7 +33,7 @@ struct APISpendSectionView: View {
         let models = rowModels()
         if !models.isEmpty {
             // Measured once per pass, not once per row: every row reads it (2026-10-03 perf bench).
-            let amountWidth = APISpendRowMetrics.amountColumnWidth(for: models.compactMap(\.amount))
+            let amountWidth = APISpendRowMetrics.amountColumnWidth(for: models.compactMap(\.amount), tuning: tuning)
             // S5A: no eyebrow and no divider. The card now speaks the provider cards'
             // language — identity rows on the shared content axis, chunked by the same 22pt
             // gap the account sections use, inside the byte-identical tile.

@@ -449,8 +449,9 @@ struct PopoverColumnsSizingTests {
     }
 
     @Test func shellWidthsAreOneOrExactlyTwoCards() {
-        #expect(PopoverCardMetrics.shellWidth(columns: 1) == 384)
-        #expect(PopoverCardMetrics.shellWidth(columns: 2) == 750)
+        // NT1: the native shell, 340 for one column and two 312pt cards plus the 17pt gap.
+        #expect(PopoverCardMetrics.shellWidth(columns: 1) == 340)
+        #expect(PopoverCardMetrics.shellWidth(columns: 2) == 669)
         #expect(PopoverCardMetrics.shellWidth(columns: 1) == PopoverCardMetrics.shellWidth)
         // The planner's card width is the shell's inner width (R2C20's specimen reads it too).
         #expect(PopoverCardMetrics.cardWidth == PopoverCardMetrics.shellWidth - 2 * PopoverCardMetrics.shellMargin)

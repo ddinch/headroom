@@ -21,9 +21,13 @@ public enum APISpendRowMetrics {
     /// and the fixed reservation truncated every spend title. Every amount still shares one
     /// right edge because all rows reserve the same measured width. KTD2: CoreText measures
     /// what `NSString.size(withAttributes:)` did for the same face.
-    public static func amountColumnWidth(for amounts: [String], scale: CGFloat = 1) -> CGFloat {
+    /// NT1: `tuning` is the host's, so the reservation is measured at the size the row draws.
+    public static func amountColumnWidth(
+        for amounts: [String], scale: CGFloat = 1, tuning: HeadroomTuning = HeadroomTuning()
+    ) -> CGFloat {
         (amounts + ["$0.00"])
-            .map { ceil(HeadroomWidgetFontMetrics.textWidth($0, size: amountSize * scale, weight: .semibold, mono: true)) }
+            .map { ceil(HeadroomWidgetFontMetrics.textWidth($0, size: tuning.percentSize * scale,
+                                                             weight: HeadroomTuning.weight(tuning.percentWeight), mono: true)) }
             .max() ?? 0
     }
 
@@ -113,6 +117,8 @@ public struct APISpendRow<Mark: View, Waiting: View, AmountDecoration: ViewModif
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// NT1: the trailing gutter follows the popover's meter rows, so amounts and percentages end on one x.
+    @Environment(\.headroomTuning) private var tuning
 
     public var body: some View {
         // S5A: the sentence sits where an account's meters sit — indented to the content
@@ -136,7 +142,7 @@ public struct APISpendRow<Mark: View, Waiting: View, AmountDecoration: ViewModif
                 // the amount's digits end on the percentages' column. X5 still applies —
                 // with no figure there is nothing to reserve.
                 if amount != nil {
-                    Color.clear.frame(width: IdentityRowMetrics.contentTrailingInset * scale, height: 1)
+                    Color.clear.frame(width: tuning.meterTrailingInset * scale, height: 1)
                 }
             }
             // The live "Updated N min ago" sub-line is dropped — the popover header
@@ -284,19 +290,19 @@ public struct APISpendRow<Mark: View, Waiting: View, AmountDecoration: ViewModif
     /// The widest single word of the title at its rendered size (CoreText, KTD2).
     private var longestTitleWordWidth: CGFloat {
         title.split(separator: " ")
-            .map { ceil(HeadroomWidgetFontMetrics.textWidth(String($0), size: IdentityRowMetrics.titleSize * scale, weight: .semibold,
-                kerning: IdentityRowMetrics.titleKerning * scale)) }
+            .map { ceil(HeadroomWidgetFontMetrics.textWidth(String($0), size: tuning.titleSize * scale, weight: .semibold,
+                kerning: tuning.titleKerning * scale)) }
             .max() ?? 0
     }
 
     private func titleText(wraps: Bool) -> some View {
         Text(title)
-            .font(.system(size: IdentityRowMetrics.titleSize * scale, weight: .semibold))
-            .kerning(IdentityRowMetrics.titleKerning * scale)
+            .font(.system(size: tuning.titleSize * scale, weight: .semibold))
+            .kerning(tuning.titleKerning * scale)
             .accountTitleInk(for: snapshot.providerID)
             .lineLimit(wraps ? 2 : 1)
             .fixedSize(horizontal: !wraps, vertical: wraps)
-            .widgetOpticalLeading(title, size: IdentityRowMetrics.titleSize * scale, weight: .semibold)
+            .widgetOpticalLeading(title, size: tuning.titleSize * scale, weight: .semibold)
     }
 
     private func identityLine(chip placement: ChipPlacement, titleKeepsIdealWidth: Bool) -> some View {
@@ -305,8 +311,8 @@ public struct APISpendRow<Mark: View, Waiting: View, AmountDecoration: ViewModif
             Text(title)
                 // G1: semibold, matching the account titles above.
                 // CMM10: the account title's own size, kerning and ink token, verbatim.
-                .font(.system(size: IdentityRowMetrics.titleSize * scale, weight: .semibold))
-                .kerning(IdentityRowMetrics.titleKerning * scale)
+                .font(.system(size: tuning.titleSize * scale, weight: .semibold))
+                .kerning(tuning.titleKerning * scale)
                 // G1: the same neutral-or-brand ink preference the account titles read.
                 .accountTitleInk(for: snapshot.providerID)
                 .lineLimit(1)
@@ -315,7 +321,7 @@ public struct APISpendRow<Mark: View, Waiting: View, AmountDecoration: ViewModif
                 .layoutPriority(1)
                 // OA1: the spend title shares the account titles' axis, so it shares their
                 // optical alignment too.
-                .widgetOpticalLeading(title, size: IdentityRowMetrics.titleSize * scale, weight: .semibold)
+                .widgetOpticalLeading(title, size: tuning.titleSize * scale, weight: .semibold)
             if placement == .inline {
                 chip
             }
@@ -381,7 +387,7 @@ public struct APISpendRow<Mark: View, Waiting: View, AmountDecoration: ViewModif
     private var amountColumn: some View {
         HStack(spacing: MeterSuffixColumn.gap * scale) {
             Text(amount ?? "")
-                .font(.system(size: APISpendRowMetrics.amountSize * scale, weight: .semibold).monospacedDigit())
+                .font(.system(size: tuning.percentSize * scale, weight: HeadroomTuning.weight(tuning.percentWeight)).monospacedDigit())
                 .foregroundStyle(snapshot.freshness == .live && !dimmed ? .primary : .secondary)
                 .lineLimit(1)
                 // M1A: the total rolls to its new value on the same spring the meters use.

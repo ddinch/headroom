@@ -480,7 +480,7 @@ struct AccountSectionView: View {
             colab: entry.colabRecipe(dimmed: dimmed, now: now)
         )
         .padding(.leading, tuning.meterContentInset)
-        .padding(.trailing, tuning.meterContentInset)
+        .padding(.trailing, tuning.meterTrailingInset)
     }
 
     /// Permanent failure on one account: one inked sentence on its own line (S2B — no glyph,
@@ -766,6 +766,6 @@ struct AccountSectionView: View {
             FetchingUsageLine(readLoading: readLoading)
         }
         .padding(.leading, IdentityRowMetrics.meterContentInset)
-        .padding(.trailing, IdentityRowMetrics.contentTrailingInset)
+        .padding(.trailing, tuning.meterTrailingInset)
     }
 }

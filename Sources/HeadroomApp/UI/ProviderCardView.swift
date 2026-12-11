@@ -1320,7 +1320,7 @@ struct ProviderCardView: View {
                 snapshot: snapshot, billingDay: primaryEntry?.colabBillingDay, dimmed: dimmed, now: now)
         )
         .padding(.leading, tuning.meterContentInset)
-        .padding(.trailing, tuning.meterContentInset)
+        .padding(.trailing, tuning.meterTrailingInset)
     }
 
     /// Varied widths (audit UI-13): real content isn't two identical bars, so the
@@ -1333,7 +1333,7 @@ struct ProviderCardView: View {
             FetchingUsageLine(readLoading: { loadingForAccount(primaryAccount.key) })
         }
         .padding(.leading, tuning.meterContentInset)
-        .padding(.trailing, tuning.meterContentInset)
+        .padding(.trailing, tuning.meterTrailingInset)
     }
 
     /// Permanent failure the user can fix (UI-05) that is not one of the guided setup

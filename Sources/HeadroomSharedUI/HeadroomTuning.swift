@@ -67,10 +67,52 @@ public struct HeadroomTuning: Codable, Equatable, Sendable {
     public var valueSpringResponse = HeadroomMotion.valueSpringResponse
     public var valueSpringDamping = HeadroomMotion.valueSpringDampingFraction
     public var settleDuration = HeadroomMotion.settleDuration
+    // Chrome. NT1 (native popover, Dec 2026): `true` draws the popover the way the system's own
+    // menu bar extras (Wi-Fi, Battery, Sound) draw on macOS 26/27: provider sections sit on the
+    // glass with a separator between them instead of raised tiles, and the footer is menu rows.
+    public var nativeChrome = false
 
     public init() {}
 
     public var meterContentInset: CGFloat { markSlotWidth + markGap }
+
+    /// Where a meter row's figures end, measured in from the card's trailing edge. The tiled
+    /// card mirrors the label column (L4B); the native sections have no tile edge to mirror, so
+    /// the figures run to the content margin and line up with the header's right edge.
+    public var meterTrailingInset: CGFloat { nativeChrome ? 0 : meterContentInset }
+
+    /// NT1: the native popover. 13pt system type on the menu's own rhythm (rows about 23pt
+    /// apart, a 14pt content margin, a 340pt shell close to the system extras' width), no
+    /// content tiles, and the figures at the label's size so the numbers no longer out-shout
+    /// the names. Only the Mac popover reads it; the phone, widgets and Settings keep the
+    /// defaults above.
+    public static let native: HeadroomTuning = {
+        var t = HeadroomTuning()
+        t.nativeChrome = true
+        t.shellWidth = 340
+        t.shellMargin = 14
+        t.shellCornerRadius = 18
+        // A 1pt separator centred in the gap, about 8pt of air either side.
+        t.cardGap = 17
+        t.headerGap = 17
+        t.cardPadding = 0
+        t.cardCornerRadius = 0
+        t.accountGap = 14
+        t.identityToMetersGap = 5
+        t.microRowGap = 7
+        t.fullRowGap = 10
+        t.titleSize = 13
+        t.titleKerning = 0
+        t.titleWeight = "semibold"
+        t.labelSize = 13
+        t.labelWeight = "regular"
+        t.resetSize = 11
+        t.percentSize = 13
+        t.percentWeight = "medium"
+        t.meterGap = 6
+        t.fullLabelToGauge = 6
+        return t
+    }()
 
     public var valueSpring: Animation {
         .spring(response: valueSpringResponse, dampingFraction: valueSpringDamping)
